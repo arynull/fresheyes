@@ -118,7 +118,8 @@ class Scanner:
                     continue
                 produced = detector.run(tree, source, self._options(rule))
             else:
-                assert isinstance(detector, TextDetector)
+                if not isinstance(detector, TextDetector):
+                    raise TypeError(f"expected TextDetector, got {type(detector).__name__}")
                 produced = detector.run(source, self._options(rule))
             for match in produced:
                 if suppressed(suppressions, match.line, rule.id):

@@ -71,11 +71,13 @@ def _detect_python(tree: ast.AST, source: str, options: RuleOptions) -> Iterator
     for node in ast.walk(tree):
         # Only the header mapping matters; the assignment target it lands on
         # only decides whether this counts as a response-header write.
+        if not isinstance(node, (ast.Assign, ast.Call)):
+            continue
         candidates: list[ast.expr] = []
         if isinstance(node, ast.Assign):
             if any(isinstance(target, ast.Subscript) for target in node.targets):
                 candidates.append(node.value)
-        elif isinstance(node, ast.Call):
+        else:
             candidates.extend(
                 mapping
                 for mapping in (_response_mapping(arg) for arg in node.args)

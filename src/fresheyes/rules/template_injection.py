@@ -148,6 +148,7 @@ def _detect_python(tree: ast.AST, source: str, options: RuleOptions) -> Iterator
         is_django = _is_django_call(node, django_bases, django_templates, django_names)
         if not is_flask and not is_django:
             continue
+        template_arg: ast.expr | None
         if node.args:
             template_arg = node.args[0]
         else:

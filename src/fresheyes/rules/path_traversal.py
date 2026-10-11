@@ -21,7 +21,7 @@ _RULE_ID = "path-traversal"
 
 MESSAGE = (
     "A filesystem path is opened from a value that is not a fixed literal. An "
-    "attacker who controls it can use \"..\" to escape the intended directory and "
+    'attacker who controls it can use ".." to escape the intended directory and '
     "reach arbitrary files ({where})."
 )
 FIX = (
@@ -32,16 +32,16 @@ FIX = (
 )
 
 #: Builtins/functions that open a path.
-_OPEN_CALLS = frozenset(
-    {"open", "io.open", "builtins.open", "os.open", "codecs.open"}
-)
+_OPEN_CALLS = frozenset({"open", "io.open", "builtins.open", "os.open", "codecs.open"})
 
 #: ``os.path``/``werkzeug`` helpers that collapse a path to a single component.
 _SANITIZERS = frozenset({"secure_filename", "basename"})
 
+
 def _is_literal(node: ast.AST | None) -> bool:
     """Whether *node* is a string constant, i.e. a fixed path."""
     return isinstance(node, ast.Constant) and isinstance(node.value, str)
+
 
 def _is_static(node: ast.AST | None) -> bool:
     """Whether *node* folds to a literal, so no runtime value reaches the path."""
@@ -51,6 +51,7 @@ def _is_static(node: ast.AST | None) -> bool:
         return _is_static(node.left) and _is_static(node.right)
     return False
 
+
 def _is_sanitized(node: ast.expr) -> bool:
     """Whether *node* calls a helper known to strip directory components."""
     if isinstance(node, ast.Call):
@@ -58,6 +59,7 @@ def _is_sanitized(node: ast.expr) -> bool:
         if name and name.split(".")[-1] in _SANITIZERS:
             return True
     return False
+
 
 def _is_untrusted_path(node: ast.expr | None) -> bool:
     """Whether the path expression can carry a value chosen at runtime."""
@@ -70,11 +72,13 @@ def _is_untrusted_path(node: ast.expr | None) -> bool:
         (ast.Name, ast.Attribute, ast.Subscript, ast.JoinedStr, ast.BinOp, ast.Call),
     )
 
+
 def _path_argument(node: ast.Call) -> ast.expr | None:
     """The path argument of an ``open``-style call: first positional or ``file=``."""
     if node.args:
         return node.args[0]
     return keyword_value(node, "file")
+
 
 def _detect_python(tree: ast.AST, source: str, options: RuleOptions) -> Iterator[Match]:
     del source, options
@@ -92,6 +96,7 @@ def _detect_python(tree: ast.AST, source: str, options: RuleOptions) -> Iterator
             fix=FIX,
             data={"call": name},
         )
+
 
 #: Node fs functions that read or open a path.
 _JS_FS_FUNCS = (
@@ -133,6 +138,7 @@ _JS_PATTERNS = (
     ),
 )
 
+
 def _detect_javascript(source: str, options: RuleOptions) -> Iterator[Match]:
     del options
     seen: set[tuple[int, int]] = set()
@@ -149,12 +155,16 @@ def _detect_javascript(source: str, options: RuleOptions) -> Iterator[Match]:
             data=dict(spec.data),
         )
 
+
 path_traversal = Rule(
     id=_RULE_ID,
     title="Filesystem path built from untrusted input",
     severity=Severity.HIGH,
     languages=LANGUAGES,
-    summary="A file is opened using a path assembled from untrusted input, allowing directory traversal.",
+    summary=(
+        "A file is opened using a path assembled from untrusted input, "
+        "allowing directory traversal."
+    ),
     detectors={
         "python": TreeDetector(_detect_python),
         "javascript": TextDetector(_detect_javascript),

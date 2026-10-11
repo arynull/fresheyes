@@ -66,9 +66,9 @@ FIX = (
 )
 
 MESSAGE_JS_TOKEN = (
-    "This code builds a token out of Math.random().toString(36). Math.random() is a "
-    "predictable generator, so a token made from it can be guessed by anyone who sees "
-    "enough of them."
+    "This code builds a token out of Math.random().toString(36)."  # nosec B105  # not a credential
+    " Math.random() is a predictable generator, so a token made from it "
+    "can be guessed by anyone who sees enough of them."
 )
 
 MESSAGE_JS_SECURITY_NAME = (
