@@ -70,6 +70,7 @@ fresheyes scan --config team.toml
 fresheyes scan --fail-on medium # fail on medium and above (default: high)
 fresheyes scan --select sql-injection --select hardcoded-secret
 fresheyes scan --ignore debug-mode
+fresheyes scan --limit 10        # show at most 10 findings
 ```
 
 Noise directories (`.git`, `node_modules`, `__pycache__`, `dist`, `build`,

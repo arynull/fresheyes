@@ -23,10 +23,15 @@ def _plural(count: int, word: str) -> str:
     return f"{count} {word}" if count == 1 else f"{count} {word}s"
 
 
-def render_human(result: ScanResult, config: Config) -> str:
-    """A readable report: grouped findings with fixes, then a summary."""
+def render_human(result: ScanResult, config: Config, limit: int | None = None) -> str:
+    """A readable report: grouped findings with fixes, then a summary.
+
+    *limit*, when set, caps how many findings are listed; summary counts and
+    the exit recommendation still reflect the full result.
+    """
     lines: list[str] = []
     findings = result.findings
+    shown = findings if limit is None else findings[:limit]
 
     if not findings:
         lines.append("No findings.")
@@ -38,7 +43,7 @@ def render_human(result: ScanResult, config: Config) -> str:
         return "\n".join(lines)
 
     current_path: str | None = None
-    for finding in findings:
+    for finding in shown:
         if finding.path != current_path:
             current_path = finding.path
             lines.append("")
@@ -57,6 +62,8 @@ def render_human(result: ScanResult, config: Config) -> str:
         if counts[severity.value]
     )
     lines.append("")
+    if limit is not None and len(shown) < len(findings):
+        lines.append(f"Showing {len(shown)} of {len(findings)} findings (--limit {limit}).")
     lines.append(
         f"Found {_plural(counts['total'], 'issue')} ({breakdown}) "
         f"in {_plural(result.files_scanned, 'file')} in {result.duration_s:.2f}s."
@@ -70,11 +77,17 @@ def render_human(result: ScanResult, config: Config) -> str:
     return "\n".join(lines)
 
 
-def render_json(result: ScanResult, config: Config) -> str:
-    """Machine-readable report, stable across versions by documented keys."""
-    counts = counts_by_severity(result.findings)
+def render_json(result: ScanResult, config: Config, limit: int | None = None) -> str:
+    """Machine-readable report, stable across versions by documented keys.
+
+    *limit*, when set, caps the ``findings`` array; the ``summary`` still
+    reflects the full scan.
+    """
+    findings = result.findings
+    shown = findings if limit is None else findings[:limit]
+    counts = counts_by_severity(findings)
     threshold = config.fail_on_severity
-    blocking = [finding for finding in result.findings if finding.severity.rank >= threshold.rank]
+    blocking = [finding for finding in findings if finding.severity.rank >= threshold.rank]
     payload: dict[str, Any] = {
         "version": _version(),
         "summary": {
@@ -85,8 +98,10 @@ def render_json(result: ScanResult, config: Config) -> str:
             "fail_on_severity": threshold.value,
             "blocking": len(blocking),
             "duration_s": round(result.duration_s, 4),
+            "shown": len(shown),
+            "limit": limit,
         },
-        "findings": [finding.as_dict() for finding in result.findings],
+        "findings": [finding.as_dict() for finding in shown],
     }
     if result.parse_errors:
         payload["parse_errors"] = [

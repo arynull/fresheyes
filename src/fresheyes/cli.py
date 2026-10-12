@@ -22,6 +22,20 @@ EXIT_ERROR = 2
 
 _FORMATS = ("human", "json")
 
+
+def _positive_int(value: str) -> int:
+    """argparse type: a positive integer (``--limit``)."""
+    try:
+        parsed = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(
+            f"invalid limit {value!r}: expected a positive integer"
+        ) from None
+    if parsed < 1:
+        raise argparse.ArgumentTypeError(f"invalid limit {value!r}: expected a positive integer")
+    return parsed
+
+
 _DESCRIPTION = """\
 fresheyes finds risky patterns in source code before they ship.
 
@@ -89,6 +103,13 @@ def build_parser() -> argparse.ArgumentParser:
         action="append",
         help="skip this rule (repeatable)",
     )
+    scan.add_argument(
+        "--limit",
+        metavar="N",
+        type=_positive_int,
+        default=None,
+        help="show at most N findings (default: show all)",
+    )
 
     rules = subparsers.add_parser(
         "rules",
@@ -144,9 +165,9 @@ def _run_scan(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> int:
     result = Scanner(config).scan_path(target)
 
     if args.format == "json":
-        print(render_json(result, config), file=stdout)
+        print(render_json(result, config, limit=args.limit), file=stdout)
     else:
-        print(render_human(result, config), file=stdout)
+        print(render_human(result, config, limit=args.limit), file=stdout)
 
     threshold = config.fail_on_severity
     blocking = [finding for finding in result.findings if finding.severity.rank >= threshold.rank]

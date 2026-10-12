@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fresheyes"
-version = "0.3.1"
+version = "0.4.0"
 description = "Security scanner that finds risky patterns in source code before they ship."
 readme = "README.md"
 requires-python = ">=3.10"
