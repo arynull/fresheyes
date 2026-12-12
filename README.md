@@ -18,13 +18,13 @@ reported in plain language with a concrete fix.
 Requires Python 3.10 or newer.
 
 ```bash
-pip install git+https://github.com/rayanalpha/fresheyes.git
+pip install git+https://github.com/arynull/fresheyes.git
 ```
 
 Or from a local checkout:
 
 ```bash
-git clone https://github.com/rayanalpha/fresheyes.git
+git clone https://github.com/arynull/fresheyes.git
 cd fresheyes
 pip install .
 ```
