@@ -7,14 +7,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-import tomllib
+try:
+    import tomllib
+except ModuleNotFoundError:  # Python < 3.11
+    import tomli as tomllib  # type: ignore[no-redef]
 
 from .findings import Severity
 
-try:  # Python < 3.11
-    import tomli as _toml_reader
-except ModuleNotFoundError:  # pragma: no cover - depends on interpreter version
-    _toml_reader = tomllib  # type: ignore[assignment]
+_toml_reader = tomllib
 
 __all__ = [
     "CONFIG_FILENAME",

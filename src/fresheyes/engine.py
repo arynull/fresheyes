@@ -8,7 +8,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .config import Config
+from .config import Config, ConfigError
 from .findings import Finding, Severity
 from .rules import ALL_RULES
 from .rules.base import Rule, RuleOptions, TextDetector, TreeDetector
@@ -39,6 +39,12 @@ class Scanner:
     def __init__(self, config: Config | None = None, rules: tuple[Rule, ...] | None = None) -> None:
         self.config = config or Config()
         self.rules = rules if rules is not None else ALL_RULES
+        known = {rule.id for rule in self.rules}
+        named = set(self.config.select or ()) | set(self.config.ignore) | set(self.config.options)
+        unknown = sorted(named - known)
+        if unknown:
+            # A typo'd rule id must not silently turn the scan into a no-op.
+            raise ConfigError(f"unknown rule id(s): {', '.join(unknown)}")
         self.enabled_rules = tuple(rule for rule in self.rules if self.config.enabled(rule.id))
 
     def scan_path(self, target: Path, root: Path | None = None) -> ScanResult:
