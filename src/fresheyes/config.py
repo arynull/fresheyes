@@ -130,7 +130,14 @@ def load_file(path: Path) -> Config:
         if table is None:
             raise ConfigError(f"{path} has no [tool.{PYPROJECT_TABLE}] table")
     else:
-        table = data.get("tool", {}).get(PYPROJECT_TABLE, data)
+        nested = data.get("tool", {}).get(PYPROJECT_TABLE)
+        if nested is not None and set(data) - {"tool"}:
+            raise ConfigError(
+                f"{path} mixes top-level settings with [tool.{PYPROJECT_TABLE}]; "
+                "in a dedicated config file use [options.<rule>] for per-rule "
+                "options so no settings are discarded"
+            )
+        table = nested if nested is not None else data
     if not isinstance(table, Mapping):
         raise ConfigError(f"[tool.{PYPROJECT_TABLE}] in {path} must be a table")
     return parse_settings(table, source=path)
