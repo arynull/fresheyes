@@ -24,3 +24,31 @@ def test_invalid_toml_is_a_config_error(tmp_path):
     path.write_text("select = [\n", encoding="utf-8")
     with pytest.raises(ConfigError, match="invalid TOML"):
         load_file(path)
+
+
+def test_readme_config_shape_keeps_all_settings(tmp_path):
+    path = tmp_path / ".fresheyes.toml"
+    path.write_text(
+        'select = ["hardcoded-secret"]\n'
+        'ignore = ["debug-mode"]\n'
+        'fail_on_severity = "medium"\n\n'
+        '[options."hardcoded-secret"]\n'
+        'ignore_names = ["EXAMPLE_TOKEN"]\n',
+        encoding="utf-8",
+    )
+    config = load_file(path)
+    assert config.select == ("hardcoded-secret",)
+    assert config.ignore == ("debug-mode",)
+    assert config.option("hardcoded-secret", "ignore_names", []) == ["EXAMPLE_TOKEN"]
+
+
+def test_mixed_top_level_and_tool_table_is_an_error(tmp_path):
+    path = tmp_path / ".fresheyes.toml"
+    path.write_text(
+        'select = ["hardcoded-secret"]\n\n'
+        '[tool.fresheyes.options."hardcoded-secret"]\n'
+        'ignore_names = ["EXAMPLE_TOKEN"]\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(ConfigError, match="mixes top-level"):
+        load_file(path)

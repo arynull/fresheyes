@@ -128,7 +128,7 @@ select = ["hardcoded-secret", "sql-injection"]  # only run these rules
 ignore = ["debug-mode"]                          # never run this rule
 fail_on_severity = "medium"                      # fail on medium and above
 
-[tool.fresheyes.options."hardcoded-secret"]
+[options."hardcoded-secret"]
 ignore_names = ["EXAMPLE_TOKEN"]                 # skip this variable name
 ```
 
