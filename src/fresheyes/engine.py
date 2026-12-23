@@ -104,6 +104,7 @@ class Scanner:
         display_path: str,
         result: ScanResult,
     ) -> Iterator[Finding]:
+        source = source.removeprefix("\ufeff")
         language = KIND_LANGUAGE[kind]
         suppressions = parse_suppressions(source)
         tree: ast.AST | None = None
