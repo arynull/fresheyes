@@ -7,6 +7,8 @@ disabled TLS verification, weak crypto, debug mode left on, wildcard CORS,
 unsafe deserialization, and `eval` on dynamic strings. Every finding is
 reported in plain language with a concrete fix.
 
+![fresheyes demo](assets/demo.gif)
+
 - No network calls, no telemetry, no LLM — the scanner never sends your code
   anywhere and never executes the code it reads.
 - Python-first with real syntax-tree detectors; JavaScript/TypeScript and
