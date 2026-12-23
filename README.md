@@ -18,7 +18,7 @@ reported in plain language with a concrete fix.
 Requires Python 3.10 or newer.
 
 ```bash
-pip install git+https://github.com/arynull/fresheyes.git
+pip install fresheyes-cli
 ```
 
 Or from a local checkout:
