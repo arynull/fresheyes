@@ -1,6 +1,7 @@
 import pytest
 
-from fresheyes.config import Config, ConfigError, load_file
+from fresheyes.cli import main
+from fresheyes.config import Config, ConfigError, discover, load_file
 from fresheyes.engine import Scanner
 
 
@@ -52,3 +53,52 @@ def test_mixed_top_level_and_tool_table_is_an_error(tmp_path):
     )
     with pytest.raises(ConfigError, match="mixes top-level"):
         load_file(path)
+
+
+@pytest.mark.parametrize(
+    "argument",
+    [[], ["--config", "pyproject.toml"]],
+    ids=["discovery", "explicit"],
+)
+def test_non_table_fresheyes_config_is_a_cli_error(tmp_path, monkeypatch, capsys, argument):
+    (tmp_path / "pyproject.toml").write_text(
+        '[tool]\nfresheyes = ["hardcoded-secret"]\n', encoding="utf-8"
+    )
+    (tmp_path / "app.py").write_text("print('hello')\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+
+    assert main(["scan", "app.py", *argument]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "[tool.fresheyes]" in captured.err
+    assert "must be a table" in captured.err
+
+
+def test_discovery_skips_pyproject_without_nested_tool_table(tmp_path):
+    parent = tmp_path / ".fresheyes.toml"
+    parent.write_text('fail_on_severity = "medium"\n', encoding="utf-8")
+    child = tmp_path / "subdir"
+    child.mkdir()
+    (child / "pyproject.toml").write_text('tool = "not a table"\n', encoding="utf-8")
+
+    config = discover(child)
+    assert config is not None
+    assert config.source == parent
+
+
+def test_explicit_pyproject_without_nested_tool_table_is_a_cli_error(tmp_path, monkeypatch, capsys):
+    (tmp_path / "pyproject.toml").write_text('tool = "not a table"\n', encoding="utf-8")
+    (tmp_path / "app.py").write_text("print('hello')\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+
+    assert main(["scan", "app.py", "--config", "pyproject.toml"]) == 2
+    assert "[tool.fresheyes]" in capsys.readouterr().err
+
+
+def test_discover_valid_pyproject_settings(tmp_path):
+    path = tmp_path / "pyproject.toml"
+    path.write_text('[tool.fresheyes]\nfail_on_severity = "medium"\n', encoding="utf-8")
+    config = discover(tmp_path)
+    assert config is not None
+    assert config.source == path
+    assert config.fail_on_severity.value == "medium"

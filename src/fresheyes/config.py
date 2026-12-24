@@ -114,6 +114,12 @@ def parse_settings(table: Mapping[str, Any], source: Path | None = None) -> Conf
     )
 
 
+def _tool_settings(data: Mapping[str, Any]) -> Any:
+    """Return the nested fresheyes settings, if present."""
+    tool = data.get("tool")
+    return tool.get(PYPROJECT_TABLE) if isinstance(tool, Mapping) else None
+
+
 def load_file(path: Path) -> Config:
     """Load configuration from an explicit ``.fresheyes.toml`` or ``pyproject.toml``."""
     try:
@@ -126,11 +132,11 @@ def load_file(path: Path) -> Config:
         raise ConfigError(f"invalid TOML in {path}: {exc}") from exc
 
     if path.name == PYPROJECT_FILENAME:
-        table = data.get("tool", {}).get(PYPROJECT_TABLE)
+        table = _tool_settings(data)
         if table is None:
             raise ConfigError(f"{path} has no [tool.{PYPROJECT_TABLE}] table")
     else:
-        nested = data.get("tool", {}).get(PYPROJECT_TABLE)
+        nested = _tool_settings(data)
         if nested is not None and set(data) - {"tool"}:
             raise ConfigError(
                 f"{path} mixes top-level settings with [tool.{PYPROJECT_TABLE}]; "
@@ -162,6 +168,8 @@ def discover(start: Path) -> Config | None:
                 data = _toml_reader.loads(pyproject.read_bytes().decode("utf-8"))
             except (tomllib.TOMLDecodeError, UnicodeDecodeError, OSError):
                 continue
-            if isinstance(data.get("tool", {}).get(PYPROJECT_TABLE), Mapping):
+            # A present but malformed settings value is a configuration error,
+            # rather than a reason to fall back to less specific settings.
+            if _tool_settings(data) is not None:
                 return load_file(pyproject)
     return None
