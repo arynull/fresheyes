@@ -14,6 +14,19 @@ def test_unknown_ignore_rule_is_an_error():
         Scanner(Config(ignore=("bogus-rule",)))
 
 
+def test_empty_select_is_an_error(tmp_path):
+    path = tmp_path / ".fresheyes.toml"
+    path.write_text("select = []\n", encoding="utf-8")
+    with pytest.raises(ConfigError, match="no rules enabled"):
+        Scanner(load_file(path))
+
+
+def test_select_cancelled_by_ignore_is_an_error():
+    config = Config(select=("hardcoded-secret",), ignore=("hardcoded-secret",))
+    with pytest.raises(ConfigError, match="no rules enabled"):
+        Scanner(config)
+
+
 def test_known_select_rule_runs():
     scanner = Scanner(Config(select=("hardcoded-secret",)))
     assert [rule.id for rule in scanner.enabled_rules] == ["hardcoded-secret"]
