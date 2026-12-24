@@ -46,6 +46,8 @@ class Scanner:
             # A typo'd rule id must not silently turn the scan into a no-op.
             raise ConfigError(f"unknown rule id(s): {', '.join(unknown)}")
         self.enabled_rules = tuple(rule for rule in self.rules if self.config.enabled(rule.id))
+        if not self.enabled_rules:
+            raise ConfigError("no rules enabled: check the select/ignore settings")
 
     def scan_path(self, target: Path, root: Path | None = None) -> ScanResult:
         """Scan a file or directory tree rooted at *target*."""
