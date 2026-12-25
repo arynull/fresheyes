@@ -164,6 +164,16 @@ def _run_scan(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> int:
     config = _apply_overrides(_load_config(args.config, target), args)
     result = Scanner(config).scan_path(target)
 
+    if result.files_scanned == 0:
+        if args.format == "json":
+            print(render_json(result, config, limit=args.limit), file=stdout)
+        skipped = f" ({result.files_skipped} skipped)" if result.files_skipped else ""
+        print(
+            f"fresheyes: no scannable files at {target}{skipped}; nothing was checked",
+            file=stderr,
+        )
+        return EXIT_ERROR
+
     if args.format == "json":
         print(render_json(result, config, limit=args.limit), file=stdout)
     else:
