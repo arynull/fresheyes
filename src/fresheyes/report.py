@@ -23,6 +23,14 @@ def _plural(count: int, word: str) -> str:
     return f"{count} {word}" if count == 1 else f"{count} {word}s"
 
 
+def _parse_error_lines(result: ScanResult) -> list[str]:
+    if not result.parse_errors:
+        return []
+    lines = ["", "Parse errors (syntax-tree rules did not run on these files):"]
+    lines.extend(f"  {path}: {message}" for path, message in result.parse_errors)
+    return lines
+
+
 def render_human(result: ScanResult, config: Config, limit: int | None = None) -> str:
     """A readable report: grouped findings with fixes, then a summary.
 
@@ -35,11 +43,17 @@ def render_human(result: ScanResult, config: Config, limit: int | None = None) -
 
     if not findings:
         lines.append("No findings.")
+        lines.extend(_parse_error_lines(result))
         lines.append("")
         lines.append(
             f"Scanned {_plural(result.files_scanned, 'file')} "
             f"({result.files_skipped} skipped) in {result.duration_s:.2f}s."
         )
+        if result.parse_errors:
+            lines.append(
+                f"Exit 2: {_plural(len(result.parse_errors), 'file')} could not be "
+                "parsed, so the scan is incomplete."
+            )
         return "\n".join(lines)
 
     current_path: str | None = None
@@ -61,6 +75,7 @@ def render_human(result: ScanResult, config: Config, limit: int | None = None) -
         for severity in SEVERITY_ORDER
         if counts[severity.value]
     )
+    lines.extend(_parse_error_lines(result))
     lines.append("")
     if limit is not None and len(shown) < len(findings):
         lines.append(f"Showing {len(shown)} of {len(findings)} findings (--limit {limit}).")
@@ -70,7 +85,12 @@ def render_human(result: ScanResult, config: Config, limit: int | None = None) -
     )
     threshold = config.fail_on_severity
     blocking = [finding for finding in findings if finding.severity.rank >= threshold.rank]
-    if blocking:
+    if result.parse_errors:
+        lines.append(
+            f"Exit 2: {_plural(len(result.parse_errors), 'file')} could not be "
+            "parsed, so the scan is incomplete."
+        )
+    elif blocking:
         lines.append(f"Exit 1: {len(blocking)} finding(s) at or above {threshold}.")
     else:
         lines.append(f"No findings at or above {threshold}; exiting 0.")

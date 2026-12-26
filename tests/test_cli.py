@@ -53,3 +53,34 @@ def test_clean_file_still_passes(tmp_path):
     assert code == 0
     assert "No findings" in stdout
     assert stderr == ""
+
+
+def test_unparseable_python_file_is_an_error(tmp_path):
+    path = tmp_path / "app.py"
+    path.write_text("eval(user_input)\ndef broken(:\n", encoding="utf-8")
+    code, stdout, stderr = run_scan(path)
+    assert code == 2
+    assert "Parse errors" in stdout
+    assert "app.py" in stdout
+    assert "could not be parsed" in stderr
+
+
+def test_unparseable_python_file_json_is_an_error(tmp_path):
+    path = tmp_path / "app.py"
+    path.write_text(SECRET_LINE + "def broken(:\n", encoding="utf-8")
+    code, stdout, stderr = run_scan(path, "--format", "json")
+    assert code == 2
+    assert json.loads(stdout)["parse_errors"][0]["path"] == "app.py"
+    assert "could not be parsed" in stderr
+
+
+def test_parse_error_alongside_finding_is_an_error(tmp_path):
+    good = tmp_path / "good.py"
+    good.write_text(SECRET_LINE, encoding="utf-8")
+    broken = tmp_path / "broken.py"
+    broken.write_text("def broken(:\n", encoding="utf-8")
+    code, stdout, stderr = run_scan(tmp_path)
+    assert code == 2
+    assert "hardcoded-secret" in stdout
+    assert "broken.py" in stdout
+    assert "could not be parsed" in stderr
