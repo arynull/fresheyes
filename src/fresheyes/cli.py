@@ -179,6 +179,15 @@ def _run_scan(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> int:
     else:
         print(render_human(result, config, limit=args.limit), file=stdout)
 
+    if result.parse_errors:
+        count = len(result.parse_errors)
+        noun = "file" if count == 1 else "files"
+        print(
+            f"fresheyes: {count} {noun} could not be parsed; scan incomplete",
+            file=stderr,
+        )
+        return EXIT_ERROR
+
     threshold = config.fail_on_severity
     blocking = [finding for finding in result.findings if finding.severity.rank >= threshold.rank]
     return EXIT_FINDINGS if blocking else EXIT_OK
