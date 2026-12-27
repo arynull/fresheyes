@@ -81,8 +81,11 @@ Noise directories (`.git`, `node_modules`, `__pycache__`, `dist`, `build`,
 **Exit codes:** `0` — no findings at or above the fail threshold;
 `1` — findings at or above the threshold; `2` — usage or config error,
 including a scan that checked no files at all (an unsupported file, an
-empty directory, or every candidate skipped) or a Python file that could
-not be parsed, so the syntax-tree rules never ran on it.
+empty directory, or every candidate skipped), a Python file that could
+not be parsed, so the syntax-tree rules never ran on it, or any candidate
+file that was skipped (unreadable, not valid UTF-8, over 1 MB, or with a
+line over 10,000 characters), so no rules ran on it. Skipped files are
+listed with the reason in both output formats.
 
 ### `fresheyes rules`
 

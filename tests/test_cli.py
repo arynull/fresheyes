@@ -84,3 +84,40 @@ def test_parse_error_alongside_finding_is_an_error(tmp_path):
     assert "hardcoded-secret" in stdout
     assert "broken.py" in stdout
     assert "could not be parsed" in stderr
+
+
+def test_skipped_file_alongside_clean_file_is_an_error(tmp_path):
+    clean = tmp_path / "clean.py"
+    clean.write_text("value = 1\n", encoding="utf-8")
+    secret = tmp_path / "secret.py"
+    secret.write_bytes(SECRET_LINE.encode("utf-16"))
+    code, stdout, stderr = run_scan(tmp_path)
+    assert code == 2
+    assert "Skipped files" in stdout
+    assert "secret.py: not valid UTF-8" in stdout
+    assert "1 file skipped" in stderr
+
+
+def test_skipped_file_json_is_an_error(tmp_path):
+    clean = tmp_path / "clean.py"
+    clean.write_text("value = 1\n", encoding="utf-8")
+    secret = tmp_path / "secret.py"
+    secret.write_bytes(SECRET_LINE.encode("utf-16"))
+    code, stdout, stderr = run_scan(tmp_path, "--format", "json")
+    assert code == 2
+    assert json.loads(stdout)["skipped_files"] == [
+        {"path": "secret.py", "reason": "not valid UTF-8"}
+    ]
+    assert "1 file skipped" in stderr
+
+
+def test_skipped_file_alongside_finding_is_an_error(tmp_path):
+    good = tmp_path / "good.py"
+    good.write_text(SECRET_LINE, encoding="utf-8")
+    big = tmp_path / "big.py"
+    big.write_text("value = 1\n" * 100_001, encoding="utf-8")
+    code, stdout, stderr = run_scan(tmp_path)
+    assert code == 2
+    assert "hardcoded-secret" in stdout
+    assert "big.py: larger than 1 MB" in stdout
+    assert "1 file skipped" in stderr
