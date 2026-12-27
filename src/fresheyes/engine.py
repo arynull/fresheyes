@@ -25,6 +25,7 @@ class ScanResult:
     findings: list[Finding] = field(default_factory=list)
     files_scanned: int = 0
     files_skipped: int = 0
+    skipped_files: list[tuple[str, str]] = field(default_factory=list)
     parse_errors: list[tuple[str, str]] = field(default_factory=list)
     duration_s: float = 0.0
 
@@ -63,12 +64,13 @@ class Scanner:
             language = classify(path)
             if language is None:
                 continue
-            source = self._read(path)
+            display = _display_path(path, base)
+            source, skip_reason = self._read(path)
             if source is None:
                 result.files_skipped += 1
+                result.skipped_files.append((display, skip_reason))
                 continue
             result.files_scanned += 1
-            display = _display_path(path, base)
             result.findings.extend(self._scan_text(source, language, display, result))
         result.findings.sort(key=lambda finding: finding.sort_key)
         result.duration_s = time.perf_counter() - started
@@ -83,21 +85,23 @@ class Scanner:
 
     # -- internals -------------------------------------------------------- #
 
-    def _read(self, path: Path) -> str | None:
-        """Read *path* as UTF-8 text, or ``None`` when it should be skipped."""
+    def _read(self, path: Path) -> tuple[str | None, str]:
+        """Read *path* as UTF-8 text, or ``None`` plus why it was skipped."""
         try:
             size = path.stat().st_size
         except OSError:
-            return None
+            return None, "unreadable"
         if size > MAX_FILE_BYTES:
-            return None
+            return None, f"larger than {MAX_FILE_BYTES // 1_000_000} MB"
         try:
             text = path.read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError):
-            return None
+        except UnicodeDecodeError:
+            return None, "not valid UTF-8"
+        except OSError:
+            return None, "unreadable"
         if any(len(line) > MAX_LINE_CHARS for line in text.splitlines()):
-            return None
-        return text
+            return None, f"line longer than {MAX_LINE_CHARS:,} characters"
+        return text, ""
 
     def _scan_text(
         self,

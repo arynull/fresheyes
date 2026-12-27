@@ -31,6 +31,26 @@ def _parse_error_lines(result: ScanResult) -> list[str]:
     return lines
 
 
+def _skipped_lines(result: ScanResult) -> list[str]:
+    if not result.skipped_files:
+        return []
+    lines = ["", "Skipped files (no rules ran on these files):"]
+    lines.extend(f"  {path}: {reason}" for path, reason in result.skipped_files)
+    return lines
+
+
+def _incomplete_line(result: ScanResult) -> str | None:
+    parts = []
+    if result.parse_errors:
+        parts.append(f"{_plural(len(result.parse_errors), 'file')} could not be parsed")
+    if result.skipped_files:
+        verb = "was" if len(result.skipped_files) == 1 else "were"
+        parts.append(f"{_plural(len(result.skipped_files), 'file')} {verb} skipped")
+    if not parts:
+        return None
+    return f"Exit 2: {' and '.join(parts)}, so the scan is incomplete."
+
+
 def render_human(result: ScanResult, config: Config, limit: int | None = None) -> str:
     """A readable report: grouped findings with fixes, then a summary.
 
@@ -44,16 +64,15 @@ def render_human(result: ScanResult, config: Config, limit: int | None = None) -
     if not findings:
         lines.append("No findings.")
         lines.extend(_parse_error_lines(result))
+        lines.extend(_skipped_lines(result))
         lines.append("")
         lines.append(
             f"Scanned {_plural(result.files_scanned, 'file')} "
             f"({result.files_skipped} skipped) in {result.duration_s:.2f}s."
         )
-        if result.parse_errors:
-            lines.append(
-                f"Exit 2: {_plural(len(result.parse_errors), 'file')} could not be "
-                "parsed, so the scan is incomplete."
-            )
+        incomplete = _incomplete_line(result)
+        if incomplete:
+            lines.append(incomplete)
         return "\n".join(lines)
 
     current_path: str | None = None
@@ -76,6 +95,7 @@ def render_human(result: ScanResult, config: Config, limit: int | None = None) -
         if counts[severity.value]
     )
     lines.extend(_parse_error_lines(result))
+    lines.extend(_skipped_lines(result))
     lines.append("")
     if limit is not None and len(shown) < len(findings):
         lines.append(f"Showing {len(shown)} of {len(findings)} findings (--limit {limit}).")
@@ -85,11 +105,9 @@ def render_human(result: ScanResult, config: Config, limit: int | None = None) -
     )
     threshold = config.fail_on_severity
     blocking = [finding for finding in findings if finding.severity.rank >= threshold.rank]
-    if result.parse_errors:
-        lines.append(
-            f"Exit 2: {_plural(len(result.parse_errors), 'file')} could not be "
-            "parsed, so the scan is incomplete."
-        )
+    incomplete = _incomplete_line(result)
+    if incomplete:
+        lines.append(incomplete)
     elif blocking:
         lines.append(f"Exit 1: {len(blocking)} finding(s) at or above {threshold}.")
     else:
@@ -126,6 +144,10 @@ def render_json(result: ScanResult, config: Config, limit: int | None = None) ->
     if result.parse_errors:
         payload["parse_errors"] = [
             {"path": path, "error": message} for path, message in result.parse_errors
+        ]
+    if result.skipped_files:
+        payload["skipped_files"] = [
+            {"path": path, "reason": reason} for path, reason in result.skipped_files
         ]
     return json.dumps(payload, indent=2, sort_keys=False)
 

@@ -179,13 +179,21 @@ def _run_scan(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> int:
     else:
         print(render_human(result, config, limit=args.limit), file=stdout)
 
-    if result.parse_errors:
-        count = len(result.parse_errors)
-        noun = "file" if count == 1 else "files"
-        print(
-            f"fresheyes: {count} {noun} could not be parsed; scan incomplete",
-            file=stderr,
-        )
+    if result.parse_errors or result.skipped_files:
+        if result.parse_errors:
+            count = len(result.parse_errors)
+            noun = "file" if count == 1 else "files"
+            print(
+                f"fresheyes: {count} {noun} could not be parsed; scan incomplete",
+                file=stderr,
+            )
+        if result.skipped_files:
+            count = len(result.skipped_files)
+            noun = "file" if count == 1 else "files"
+            print(
+                f"fresheyes: {count} {noun} skipped; scan incomplete",
+                file=stderr,
+            )
         return EXIT_ERROR
 
     threshold = config.fail_on_severity
