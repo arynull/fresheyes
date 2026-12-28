@@ -48,9 +48,13 @@ SKIP_DIRS = frozenset(
     }
 )
 
-#: Minified or bundled files, recognised by name.
+#: Minified, bundled or generated files, recognised by name. Lockfiles are
+#: machine-written and routinely over the size cap, so treating one as a
+#: skipped candidate would fail every scan of a JavaScript project.
 SKIP_FILE_SUFFIXES = (".min.js", ".min.jsx", ".min.mjs", ".min.cjs", ".min.ts", ".bundle.js")
-SKIP_FILE_NAMES = frozenset({"bundle.js"})
+SKIP_FILE_NAMES = frozenset(
+    {"bundle.js", "package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml"}
+)
 
 #: Files larger than this are skipped so a stray data file cannot stall the scan.
 MAX_FILE_BYTES = 1_000_000
