@@ -121,3 +121,27 @@ def test_skipped_file_alongside_finding_is_an_error(tmp_path):
     assert "hardcoded-secret" in stdout
     assert "big.py: larger than 1 MB" in stdout
     assert "1 file skipped" in stderr
+
+
+def test_oversize_lockfiles_do_not_fail_a_directory_scan(tmp_path):
+    clean = tmp_path / "index.js"
+    clean.write_text("const value = 1;\n", encoding="utf-8")
+    for name in ("package-lock.json", "npm-shrinkwrap.json"):
+        (tmp_path / name).write_text("x" * 1_000_001, encoding="utf-8")
+    nested = tmp_path / "packages" / "web"
+    nested.mkdir(parents=True)
+    (nested / "pnpm-lock.yaml").write_text("x" * 1_000_001, encoding="utf-8")
+    code, stdout, stderr = run_scan(tmp_path)
+    assert code == 0
+    assert "No findings" in stdout
+    assert "(0 skipped)" in stdout
+    assert stderr == ""
+
+
+def test_lockfile_scanned_when_named_directly(tmp_path):
+    lockfile = tmp_path / "package-lock.json"
+    lockfile.write_text('{"api_key": "sk_live_1234567890abcdefghij"}\n', encoding="utf-8")
+    code, stdout, stderr = run_scan(lockfile)
+    assert code == 1
+    assert "hardcoded-secret" in stdout
+    assert stderr == ""
