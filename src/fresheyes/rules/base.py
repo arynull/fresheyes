@@ -98,6 +98,8 @@ class Rule:
     detectors: Mapping[str, Detector]
     cwe: str | None = None
     references: tuple[str, ...] = ()
+    #: Per-rule option names accepted from configuration.
+    options: tuple[str, ...] = ()
     #: True when the Python detector walks a syntax tree rather than raw text.
     ast_based: bool = True
 
