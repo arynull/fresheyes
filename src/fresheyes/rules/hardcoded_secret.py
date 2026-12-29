@@ -204,9 +204,13 @@ def _string_literals(node: ast.expr) -> Iterator[str]:
                 yield part.value
 
 
+def _skip_names(options: RuleOptions) -> set[str]:
+    return {name.lower() for name in options.get("ignore_names", [])}
+
+
 def _detect_python(tree: ast.AST, source: str, options: RuleOptions) -> Iterator[Match]:
     del source
-    skip_names = {str(item).lower() for item in options.get("ignore_names", [])}
+    skip_names = _skip_names(options)
     seen: set[tuple[int, int, str]] = set()
     for node in ast.walk(tree):
         pairs: list[tuple[list[str], ast.expr]] = []
@@ -261,7 +265,7 @@ _CONFIG_PAIR_RE = re.compile(
 
 
 def _detect_config(source: str, options: RuleOptions) -> Iterator[Match]:
-    del options
+    skip_names = _skip_names(options)
     patterns = [
         LinePattern(
             _CONFIG_PAIR_RE,
@@ -273,6 +277,8 @@ def _detect_config(source: str, options: RuleOptions) -> Iterator[Match]:
     seen: set[tuple[int, str]] = set()
     for spec in iter_matches(source, patterns):
         key = spec.data.get("key", "").strip("\"'")
+        if key.lower() in skip_names:
+            continue
         value = spec.data.get("value", "").strip()
         report = _secret_report(value, key)
         if report is None:
@@ -305,7 +311,7 @@ _JS_ASSIGN_RE = re.compile(
 
 
 def _detect_javascript(source: str, options: RuleOptions) -> Iterator[Match]:
-    del options
+    skip_names = _skip_names(options)
     patterns = [
         LinePattern(
             _JS_ASSIGN_RE,
@@ -317,6 +323,8 @@ def _detect_javascript(source: str, options: RuleOptions) -> Iterator[Match]:
     seen: set[tuple[int, str]] = set()
     for spec in iter_matches(source, patterns):
         key = spec.data.get("key", "")
+        if key.lower() in skip_names:
+            continue
         report = _secret_report(spec.data.get("value", ""), key)
         if report is None:
             continue
@@ -349,4 +357,5 @@ hardcoded_secret = Rule(
         "https://cwe.mitre.org/data/definitions/798.html",
         "https://owasp.org/www-project-top-ten/A07-2021-Identification-and-Authentication-Failures/",
     ),
+    options=("ignore_names",),
 )

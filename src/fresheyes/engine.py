@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import ast
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -46,6 +46,23 @@ class Scanner:
         if unknown:
             # A typo'd rule id must not silently turn the scan into a no-op.
             raise ConfigError(f"unknown rule id(s): {', '.join(unknown)}")
+        by_id = {rule.id: rule for rule in self.rules}
+        for rule_id, values in self.config.options.items():
+            if not isinstance(values, Mapping):
+                raise ConfigError(f"options for rule '{rule_id}' must be a table")
+            unknown_options = sorted(set(values) - set(by_id[rule_id].options))
+            if unknown_options:
+                raise ConfigError(
+                    f"unknown option(s) for rule '{rule_id}': {', '.join(unknown_options)}"
+                )
+            if "ignore_names" in values:
+                names = values["ignore_names"]
+                if not isinstance(names, (list, tuple)) or not all(
+                    isinstance(name, str) for name in names
+                ):
+                    raise ConfigError(
+                        f"'ignore_names' for rule '{rule_id}' must be a list of strings"
+                    )
         self.enabled_rules = tuple(rule for rule in self.rules if self.config.enabled(rule.id))
         if not self.enabled_rules:
             raise ConfigError("no rules enabled: check the select/ignore settings")
