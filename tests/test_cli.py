@@ -145,3 +145,40 @@ def test_lockfile_scanned_when_named_directly(tmp_path):
     assert code == 1
     assert "hardcoded-secret" in stdout
     assert stderr == ""
+
+
+def test_selecting_a_rule_for_another_language_is_an_error(tmp_path):
+    path = tmp_path / "app.py"
+    path.write_text(SECRET_LINE, encoding="utf-8")
+    code, stdout, stderr = run_scan(path, "--select", "client-side-secret")
+    assert code == 2
+    assert "No findings" not in stdout
+    assert "no enabled rules apply" in stderr
+    assert "nothing was checked" in stderr
+
+
+def test_rule_without_a_detector_for_the_language_is_an_error(tmp_path):
+    path = tmp_path / "settings.yaml"
+    path.write_text("query: SELECT * FROM users\n", encoding="utf-8")
+    code, stdout, stderr = run_scan(path, "--select", "sql-injection", "--format", "json")
+    assert code == 2
+    assert json.loads(stdout)["summary"]["files_scanned"] == 1
+    assert "nothing was checked" in stderr
+
+
+def test_selected_rule_still_passes_on_its_own_language(tmp_path):
+    path = tmp_path / "app.js"
+    path.write_text("const value = 1;\n", encoding="utf-8")
+    code, stdout, stderr = run_scan(path, "--select", "client-side-secret")
+    assert code == 0
+    assert "No findings" in stdout
+    assert stderr == ""
+
+
+def test_mixed_languages_pass_when_the_rule_applies_to_one(tmp_path):
+    (tmp_path / "app.py").write_text("value = 1\n", encoding="utf-8")
+    (tmp_path / "app.js").write_text("const value = 1;\n", encoding="utf-8")
+    code, stdout, stderr = run_scan(tmp_path, "--select", "client-side-secret")
+    assert code == 0
+    assert "No findings" in stdout
+    assert stderr == ""
