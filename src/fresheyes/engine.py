@@ -24,6 +24,7 @@ class ScanResult:
 
     findings: list[Finding] = field(default_factory=list)
     files_scanned: int = 0
+    languages_scanned: set[str] = field(default_factory=set)
     files_skipped: int = 0
     skipped_files: list[tuple[str, str]] = field(default_factory=list)
     parse_errors: list[tuple[str, str]] = field(default_factory=list)
@@ -88,6 +89,7 @@ class Scanner:
                 result.skipped_files.append((display, skip_reason))
                 continue
             result.files_scanned += 1
+            result.languages_scanned.add(KIND_LANGUAGE[language])
             result.findings.extend(self._scan_text(source, language, display, result))
         result.findings.sort(key=lambda finding: finding.sort_key)
         result.duration_s = time.perf_counter() - started
@@ -95,7 +97,7 @@ class Scanner:
 
     def scan_text(self, source: str, language: str, display_path: str = "<input>") -> ScanResult:
         """Scan in-memory text as if it came from *display_path*."""
-        result = ScanResult(files_scanned=1)
+        result = ScanResult(files_scanned=1, languages_scanned={KIND_LANGUAGE[language]})
         result.findings.extend(self._scan_text(source, language, display_path, result))
         result.findings.sort(key=lambda finding: finding.sort_key)
         return result

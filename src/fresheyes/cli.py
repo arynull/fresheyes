@@ -162,7 +162,8 @@ def _run_scan(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> int:
         return EXIT_ERROR
 
     config = _apply_overrides(_load_config(args.config, target), args)
-    result = Scanner(config).scan_path(target)
+    scanner = Scanner(config)
+    result = scanner.scan_path(target)
 
     if result.files_scanned == 0:
         if args.format == "json":
@@ -170,6 +171,21 @@ def _run_scan(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> int:
         skipped = f" ({result.files_skipped} skipped)" if result.files_skipped else ""
         print(
             f"fresheyes: no scannable files at {target}{skipped}; nothing was checked",
+            file=stderr,
+        )
+        return EXIT_ERROR
+
+    if not any(
+        rule.detector_for(language) is not None
+        for rule in scanner.enabled_rules
+        for language in result.languages_scanned
+    ):
+        if args.format == "json":
+            print(render_json(result, config, limit=args.limit), file=stdout)
+        languages = ", ".join(sorted(result.languages_scanned))
+        print(
+            f"fresheyes: no enabled rules apply to the scanned files "
+            f"({languages}); nothing was checked",
             file=stderr,
         )
         return EXIT_ERROR
