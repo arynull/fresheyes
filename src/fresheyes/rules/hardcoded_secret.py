@@ -204,43 +204,49 @@ def _string_literals(node: ast.expr) -> Iterator[str]:
                 yield part.value
 
 
+def _skip_names(options: RuleOptions) -> set[str]:
+    return {name.lower() for name in options.get("ignore_names", [])}
+
+
+def _named_values(tree: ast.AST) -> Iterator[tuple[str, ast.expr, int, int]]:
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                for name in _target_names(target):
+                    yield name, node.value, node.lineno, node.col_offset
+        elif isinstance(node, ast.AnnAssign) and node.value is not None:
+            for name in _target_names(node.target):
+                yield name, node.value, node.lineno, node.col_offset
+        elif isinstance(node, ast.Dict):
+            for key, value in zip(node.keys, node.values, strict=True):
+                if isinstance(key, ast.Constant) and isinstance(key.value, str):
+                    yield key.value, value, value.lineno, value.col_offset
+        elif isinstance(node, ast.keyword) and node.arg is not None:
+            yield node.arg, node.value, node.value.lineno, node.value.col_offset
+
+
 def _detect_python(tree: ast.AST, source: str, options: RuleOptions) -> Iterator[Match]:
     del source
-    skip_names = {str(item).lower() for item in options.get("ignore_names", [])}
+    skip_names = _skip_names(options)
     seen: set[tuple[int, int, str]] = set()
-    for node in ast.walk(tree):
-        pairs: list[tuple[list[str], ast.expr]] = []
-        if isinstance(node, ast.Assign):
-            value = node.value
-            pairs = [(_target_names(target), value) for target in node.targets]
-        elif isinstance(node, ast.AnnAssign) and node.value is not None:
-            pairs = [([node.target.id] if isinstance(node.target, ast.Name) else [], node.value)]
-        if not pairs:
+    for name, value, line, col in _named_values(tree):
+        if not name or name.lower() in skip_names:
             continue
-        line = getattr(node, "lineno", 1)
-        col = getattr(node, "col_offset", 0)
-        for names, value in pairs:
-            literals = list(_string_literals(value))
-            if not literals:
+        for literal in _string_literals(value):
+            report = _secret_report(literal, name)
+            if report is None:
                 continue
-            for name in names:
-                if not name or name.lower() in skip_names:
-                    continue
-                for literal in literals:
-                    report = _secret_report(literal, name)
-                    if report is None:
-                        continue
-                    key = (line, col, literal)
-                    if key in seen:
-                        continue
-                    seen.add(key)
-                    yield Match(
-                        line=line,
-                        col=col + 1,
-                        message=report[1],
-                        fix=FIX,
-                        data={"variable": name, "shape": report[0]},
-                    )
+            key = (line, col, literal)
+            if key in seen:
+                continue
+            seen.add(key)
+            yield Match(
+                line=line,
+                col=col + 1,
+                message=report[1],
+                fix=FIX,
+                data={"variable": name, "shape": report[0]},
+            )
 
 
 # --------------------------------------------------------------------------- #
@@ -261,7 +267,7 @@ _CONFIG_PAIR_RE = re.compile(
 
 
 def _detect_config(source: str, options: RuleOptions) -> Iterator[Match]:
-    del options
+    skip_names = _skip_names(options)
     patterns = [
         LinePattern(
             _CONFIG_PAIR_RE,
@@ -273,6 +279,8 @@ def _detect_config(source: str, options: RuleOptions) -> Iterator[Match]:
     seen: set[tuple[int, str]] = set()
     for spec in iter_matches(source, patterns):
         key = spec.data.get("key", "").strip("\"'")
+        if key.lower() in skip_names:
+            continue
         value = spec.data.get("value", "").strip()
         report = _secret_report(value, key)
         if report is None:
@@ -305,7 +313,7 @@ _JS_ASSIGN_RE = re.compile(
 
 
 def _detect_javascript(source: str, options: RuleOptions) -> Iterator[Match]:
-    del options
+    skip_names = _skip_names(options)
     patterns = [
         LinePattern(
             _JS_ASSIGN_RE,
@@ -317,6 +325,8 @@ def _detect_javascript(source: str, options: RuleOptions) -> Iterator[Match]:
     seen: set[tuple[int, str]] = set()
     for spec in iter_matches(source, patterns):
         key = spec.data.get("key", "")
+        if key.lower() in skip_names:
+            continue
         report = _secret_report(spec.data.get("value", ""), key)
         if report is None:
             continue
@@ -349,4 +359,5 @@ hardcoded_secret = Rule(
         "https://cwe.mitre.org/data/definitions/798.html",
         "https://owasp.org/www-project-top-ten/A07-2021-Identification-and-Authentication-Failures/",
     ),
+    options=("ignore_names",),
 )

@@ -76,10 +76,19 @@ fresheyes scan --limit 10        # show at most 10 findings
 ```
 
 Noise directories (`.git`, `node_modules`, `__pycache__`, `dist`, `build`,
-`.venv`) and vendored or minified files are skipped automatically.
+`.venv`), vendored or minified files, and generated lockfiles
+(`package-lock.json`, `npm-shrinkwrap.json`, `pnpm-lock.yaml`) are skipped
+automatically; pointing `scan` at one of those files directly still checks it.
 
 **Exit codes:** `0` — no findings at or above the fail threshold;
-`1` — findings at or above the threshold; `2` — usage or config error.
+`1` — findings at or above the threshold; `2` — usage or config error,
+including a scan that checked no files at all (an unsupported file, an
+empty directory, or every candidate skipped), a scan where no enabled
+rule applies to any scanned file's language, a Python file that could
+not be parsed, so the syntax-tree rules never ran on it, or any candidate
+file that was skipped (unreadable, not valid UTF-8, over 1 MB, or with a
+line over 10,000 characters), so no rules ran on it. Skipped files are
+listed with the reason in both output formats.
 
 ### `fresheyes rules`
 

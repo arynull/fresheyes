@@ -115,7 +115,6 @@ def parse_settings(table: Mapping[str, Any], source: Path | None = None) -> Conf
 
 
 def _tool_settings(data: Mapping[str, Any]) -> Any:
-    """Return the nested fresheyes settings, if present."""
     tool = data.get("tool")
     return tool.get(PYPROJECT_TABLE) if isinstance(tool, Mapping) else None
 
@@ -168,8 +167,6 @@ def discover(start: Path) -> Config | None:
                 data = _toml_reader.loads(pyproject.read_bytes().decode("utf-8"))
             except (tomllib.TOMLDecodeError, UnicodeDecodeError, OSError):
                 continue
-            # A present but malformed settings value is a configuration error,
-            # rather than a reason to fall back to less specific settings.
             if _tool_settings(data) is not None:
                 return load_file(pyproject)
     return None

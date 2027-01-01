@@ -162,12 +162,55 @@ def _run_scan(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> int:
         return EXIT_ERROR
 
     config = _apply_overrides(_load_config(args.config, target), args)
-    result = Scanner(config).scan_path(target)
+    scanner = Scanner(config)
+    result = scanner.scan_path(target)
+
+    if result.files_scanned == 0:
+        if args.format == "json":
+            print(render_json(result, config, limit=args.limit), file=stdout)
+        skipped = f" ({result.files_skipped} skipped)" if result.files_skipped else ""
+        print(
+            f"fresheyes: no scannable files at {target}{skipped}; nothing was checked",
+            file=stderr,
+        )
+        return EXIT_ERROR
+
+    if not any(
+        rule.detector_for(language) is not None
+        for rule in scanner.enabled_rules
+        for language in result.languages_scanned
+    ):
+        if args.format == "json":
+            print(render_json(result, config, limit=args.limit), file=stdout)
+        languages = ", ".join(sorted(result.languages_scanned))
+        print(
+            f"fresheyes: no enabled rules apply to the scanned files "
+            f"({languages}); nothing was checked",
+            file=stderr,
+        )
+        return EXIT_ERROR
 
     if args.format == "json":
         print(render_json(result, config, limit=args.limit), file=stdout)
     else:
         print(render_human(result, config, limit=args.limit), file=stdout)
+
+    if result.parse_errors or result.skipped_files:
+        if result.parse_errors:
+            count = len(result.parse_errors)
+            noun = "file" if count == 1 else "files"
+            print(
+                f"fresheyes: {count} {noun} could not be parsed; scan incomplete",
+                file=stderr,
+            )
+        if result.skipped_files:
+            count = len(result.skipped_files)
+            noun = "file" if count == 1 else "files"
+            print(
+                f"fresheyes: {count} {noun} skipped; scan incomplete",
+                file=stderr,
+            )
+        return EXIT_ERROR
 
     threshold = config.fail_on_severity
     blocking = [finding for finding in result.findings if finding.severity.rank >= threshold.rank]

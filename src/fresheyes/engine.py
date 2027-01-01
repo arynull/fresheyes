@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import ast
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -24,7 +24,9 @@ class ScanResult:
 
     findings: list[Finding] = field(default_factory=list)
     files_scanned: int = 0
+    languages_scanned: set[str] = field(default_factory=set)
     files_skipped: int = 0
+    skipped_files: list[tuple[str, str]] = field(default_factory=list)
     parse_errors: list[tuple[str, str]] = field(default_factory=list)
     duration_s: float = 0.0
 
@@ -45,7 +47,26 @@ class Scanner:
         if unknown:
             # A typo'd rule id must not silently turn the scan into a no-op.
             raise ConfigError(f"unknown rule id(s): {', '.join(unknown)}")
+        by_id = {rule.id: rule for rule in self.rules}
+        for rule_id, values in self.config.options.items():
+            if not isinstance(values, Mapping):
+                raise ConfigError(f"options for rule '{rule_id}' must be a table")
+            unknown_options = sorted(set(values) - set(by_id[rule_id].options))
+            if unknown_options:
+                raise ConfigError(
+                    f"unknown option(s) for rule '{rule_id}': {', '.join(unknown_options)}"
+                )
+            if "ignore_names" in values:
+                names = values["ignore_names"]
+                if not isinstance(names, (list, tuple)) or not all(
+                    isinstance(name, str) for name in names
+                ):
+                    raise ConfigError(
+                        f"'ignore_names' for rule '{rule_id}' must be a list of strings"
+                    )
         self.enabled_rules = tuple(rule for rule in self.rules if self.config.enabled(rule.id))
+        if not self.enabled_rules:
+            raise ConfigError("no rules enabled: check the select/ignore settings")
 
     def scan_path(self, target: Path, root: Path | None = None) -> ScanResult:
         """Scan a file or directory tree rooted at *target*."""
@@ -61,12 +82,14 @@ class Scanner:
             language = classify(path)
             if language is None:
                 continue
-            source = self._read(path)
+            display = _display_path(path, base)
+            source, skip_reason = self._read(path)
             if source is None:
                 result.files_skipped += 1
+                result.skipped_files.append((display, skip_reason))
                 continue
             result.files_scanned += 1
-            display = _display_path(path, base)
+            result.languages_scanned.add(KIND_LANGUAGE[language])
             result.findings.extend(self._scan_text(source, language, display, result))
         result.findings.sort(key=lambda finding: finding.sort_key)
         result.duration_s = time.perf_counter() - started
@@ -74,28 +97,30 @@ class Scanner:
 
     def scan_text(self, source: str, language: str, display_path: str = "<input>") -> ScanResult:
         """Scan in-memory text as if it came from *display_path*."""
-        result = ScanResult(files_scanned=1)
+        result = ScanResult(files_scanned=1, languages_scanned={KIND_LANGUAGE[language]})
         result.findings.extend(self._scan_text(source, language, display_path, result))
         result.findings.sort(key=lambda finding: finding.sort_key)
         return result
 
     # -- internals -------------------------------------------------------- #
 
-    def _read(self, path: Path) -> str | None:
-        """Read *path* as UTF-8 text, or ``None`` when it should be skipped."""
+    def _read(self, path: Path) -> tuple[str | None, str]:
+        """Read *path* as UTF-8 text, or ``None`` plus why it was skipped."""
         try:
             size = path.stat().st_size
         except OSError:
-            return None
+            return None, "unreadable"
         if size > MAX_FILE_BYTES:
-            return None
+            return None, f"larger than {MAX_FILE_BYTES // 1_000_000} MB"
         try:
             text = path.read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError):
-            return None
+        except UnicodeDecodeError:
+            return None, "not valid UTF-8"
+        except OSError:
+            return None, "unreadable"
         if any(len(line) > MAX_LINE_CHARS for line in text.splitlines()):
-            return None
-        return text
+            return None, f"line longer than {MAX_LINE_CHARS:,} characters"
+        return text, ""
 
     def _scan_text(
         self,

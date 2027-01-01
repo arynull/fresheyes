@@ -15,6 +15,19 @@ def test_unknown_ignore_rule_is_an_error():
         Scanner(Config(ignore=("bogus-rule",)))
 
 
+def test_empty_select_is_an_error(tmp_path):
+    path = tmp_path / ".fresheyes.toml"
+    path.write_text("select = []\n", encoding="utf-8")
+    with pytest.raises(ConfigError, match="no rules enabled"):
+        Scanner(load_file(path))
+
+
+def test_select_cancelled_by_ignore_is_an_error():
+    config = Config(select=("hardcoded-secret",), ignore=("hardcoded-secret",))
+    with pytest.raises(ConfigError, match="no rules enabled"):
+        Scanner(config)
+
+
 def test_known_select_rule_runs():
     scanner = Scanner(Config(select=("hardcoded-secret",)))
     assert [rule.id for rule in scanner.enabled_rules] == ["hardcoded-secret"]
@@ -53,6 +66,45 @@ def test_mixed_top_level_and_tool_table_is_an_error(tmp_path):
     )
     with pytest.raises(ConfigError, match="mixes top-level"):
         load_file(path)
+
+
+def test_unknown_rule_option_is_an_error():
+    config = Config(options={"hardcoded-secret": {"ignore_name": ["EXAMPLE_TOKEN"]}})
+    with pytest.raises(ConfigError, match="unknown option.*ignore_name"):
+        Scanner(config)
+
+
+def test_option_on_rule_without_options_is_an_error():
+    config = Config(options={"sql-injection": {"ignore_names": ["EXAMPLE_TOKEN"]}})
+    with pytest.raises(ConfigError, match="unknown option.*sql-injection"):
+        Scanner(config)
+
+
+def test_ignore_names_bare_string_is_an_error():
+    config = Config(options={"hardcoded-secret": {"ignore_names": "EXAMPLE_TOKEN"}})
+    with pytest.raises(ConfigError, match="must be a list of strings"):
+        Scanner(config)
+
+
+def test_ignore_names_non_string_entry_is_an_error():
+    config = Config(options={"hardcoded-secret": {"ignore_names": [42]}})
+    with pytest.raises(ConfigError, match="must be a list of strings"):
+        Scanner(config)
+
+
+def test_ignore_names_applies_to_javascript_and_config():
+    config = Config(
+        select=("hardcoded-secret",),
+        options={"hardcoded-secret": {"ignore_names": ["EXAMPLE_TOKEN"]}},
+    )
+    scanner = Scanner(config)
+    secret = "sk-live-1234567890abcdefghij"
+    js = scanner.scan_text(f'const EXAMPLE_TOKEN = "{secret}";\n', "js")
+    cfg = scanner.scan_text(f'EXAMPLE_TOKEN = "{secret}"\n', "config")
+    other = scanner.scan_text(f'const REAL_TOKEN = "{secret}";\n', "js")
+    assert js.findings == []
+    assert cfg.findings == []
+    assert [finding.rule_id for finding in other.findings] == ["hardcoded-secret"]
 
 
 @pytest.mark.parametrize(
@@ -102,3 +154,9 @@ def test_discover_valid_pyproject_settings(tmp_path):
     assert config is not None
     assert config.source == path
     assert config.fail_on_severity.value == "medium"
+
+
+def test_discovery_rejects_falsy_non_table_fresheyes_config(tmp_path):
+    (tmp_path / "pyproject.toml").write_text("[tool]\nfresheyes = false\n", encoding="utf-8")
+    with pytest.raises(ConfigError, match="must be a table"):
+        discover(tmp_path)
