@@ -50,6 +50,34 @@ def test_valid_suppression_hides_finding(marker):
     assert result.findings == []
 
 
+@pytest.mark.parametrize(
+    "source",
+    [
+        'config = {"api_key": "sk_live_1234567890abcdefghij"}\n',
+        'config = {"password": "Xk9mQ2vLp7Rw4Zt8"}\n',
+        'connect(password="Xk9mQ2vLp7Rw4Zt8")\n',
+        'connect(token="sk_live_1234567890abcdefghij")\n',
+    ],
+)
+def test_secret_in_dict_or_keyword_argument_is_found(source):
+    result = scan_source(source, "python")
+    assert [finding.rule_id for finding in result.findings] == ["hardcoded-secret"]
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        'config = {"api_key": "your_api_key_here_123"}\n',
+        'config = {"label": "Xk9mQ2vLp7Rw4Zt8"}\n',
+        'connect(password="changeme")\n',
+        'connect(label="Xk9mQ2vLp7Rw4Zt8")\n',
+    ],
+)
+def test_placeholder_or_unrelated_dict_and_keyword_values_are_left_alone(source):
+    result = scan_source(source, "python")
+    assert result.findings == []
+
+
 def test_spaced_bracket_suppresses_only_named_rules():
     table = parse_suppressions("x = 1  # fresheyes: ignore [hardcoded-secret]\n")
     assert table == {1: frozenset({"hardcoded-secret"})}
