@@ -87,17 +87,46 @@ def classify(path: Path) -> str | None:
     return None
 
 
+def _directory_id(path: Path) -> tuple[int, int] | None:
+    try:
+        stat = path.stat()
+    except OSError:
+        return None
+    return stat.st_dev, stat.st_ino
+
+
 def iter_source_files(target: Path) -> Iterator[Path]:
     """Yield candidate files below *target* in a stable order.
 
     When *target* is a file it is yielded as-is: pointing the scanner at one
     file is an explicit request, so the directory skip list does not apply.
+    Symlinked directories are followed, but each real directory is entered
+    only once so link cycles and aliases cannot loop or double-count files.
     """
     if target.is_file():
         yield target
         return
-    for dirpath, dirnames, filenames in os.walk(target):
-        dirnames[:] = sorted(name for name in dirnames if name not in SKIP_DIRS)
+    visited = set()
+    target_id = _directory_id(target)
+    if target_id is not None:
+        visited.add(target_id)
+    for dirpath, dirnames, filenames in os.walk(target, followlinks=True):
+        kept = []
+        for name in sorted(dirnames):
+            if name in SKIP_DIRS:
+                continue
+            candidate = Path(dirpath) / name
+            try:
+                if candidate.resolve().name in SKIP_DIRS:
+                    continue
+            except (OSError, RuntimeError):
+                continue
+            directory_id = _directory_id(candidate)
+            if directory_id is None or directory_id in visited:
+                continue
+            visited.add(directory_id)
+            kept.append(name)
+        dirnames[:] = kept
         for name in sorted(filenames):
             if name in SKIP_FILE_NAMES or name.endswith(SKIP_FILE_SUFFIXES):
                 continue
