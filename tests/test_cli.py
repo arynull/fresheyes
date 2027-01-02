@@ -182,3 +182,56 @@ def test_mixed_languages_pass_when_the_rule_applies_to_one(tmp_path):
     assert code == 0
     assert "No findings" in stdout
     assert stderr == ""
+
+
+def test_symlinked_directory_is_scanned(tmp_path):
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    (shared / "secret.py").write_text(SECRET_LINE, encoding="utf-8")
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "clean.py").write_text("value = 1\n", encoding="utf-8")
+    (project / "linked").symlink_to(shared, target_is_directory=True)
+    code, stdout, stderr = run_scan(project)
+    assert code == 1
+    assert "hardcoded-secret" in stdout
+    assert "linked/secret.py" in stdout
+    assert stderr == ""
+
+
+def test_symlink_cycle_does_not_loop_or_double_count(tmp_path):
+    (tmp_path / "clean.py").write_text("value = 1\n", encoding="utf-8")
+    (tmp_path / "loop").symlink_to(tmp_path, target_is_directory=True)
+    code, stdout, stderr = run_scan(tmp_path)
+    assert code == 0
+    assert "No findings" in stdout
+    assert "Scanned 1 file" in stdout
+    assert stderr == ""
+
+
+def test_symlinked_alias_of_scanned_directory_is_not_double_counted(tmp_path):
+    real = tmp_path / "real"
+    real.mkdir()
+    (real / "secret.py").write_text(SECRET_LINE, encoding="utf-8")
+    (tmp_path / "alias").symlink_to(real, target_is_directory=True)
+    code, stdout, stderr = run_scan(tmp_path, "--format", "json")
+    assert code == 1
+    payload = json.loads(stdout)
+    assert payload["summary"]["files_scanned"] == 1
+    assert payload["summary"]["total"] == 1
+    assert stderr == ""
+
+
+def test_symlink_to_skipped_directory_stays_skipped(tmp_path):
+    dependencies = tmp_path / "node_modules"
+    dependencies.mkdir()
+    (dependencies / "secret.py").write_text(SECRET_LINE, encoding="utf-8")
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "clean.py").write_text("value = 1\n", encoding="utf-8")
+    (project / "deps").symlink_to(dependencies, target_is_directory=True)
+    code, stdout, stderr = run_scan(project)
+    assert code == 0
+    assert "No findings" in stdout
+    assert "Scanned 1 file" in stdout
+    assert stderr == ""
